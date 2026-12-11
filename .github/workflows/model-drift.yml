@@ -1,0 +1,89 @@
+name: Model drift and keep-alive
+
+# Two monthly chores. Neither spends Claude usage.
+#
+# drift: compares the model IDs in actions/lib/resolve-model.sh with Anthropic's
+# model status table (actions/lib/check-model-drift.sh). When a tier's model is
+# deprecated or retired, or its family has a newer active model, it opens a
+# claude-task issue for the Nightly. Every repo on @v1 runs these IDs in its
+# @claude and Nightly workflows, so the fix reaches them only after the Release
+# workflow moves v1.
+#
+# keep-alive: GitHub disables a public repository's scheduled workflows after
+# 60 days with no repository activity, without telling anyone. Enabling a
+# workflow through the API resets that counter, so this enables every scheduled
+# workflow here, itself included, once a month. Add any new scheduled workflow
+# to its list.
+
+on:
+  schedule:
+    - cron: '17 14 8 * *' # the 8th, 14:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # to enable workflows
+    steps:
+      # A workflow someone disabled by hand stays disabled.
+      - name: Enable the scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in self-nightly.yml model-drift.yml; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow" --jq .state)
+            case "$state" in
+              active | disabled_inactivity)
+                gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/enable"
+                echo "$workflow: was $state, enabled"
+                ;;
+              *) echo "$workflow: $state, left alone" ;;
+            esac
+          done
+
+  drift:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+
+      # Fails when the page can't be fetched or no longer has its status table,
+      # rather than reporting no drift; GitHub emails about a failed scheduled run.
+      - name: Compare resolve-model.sh with Anthropic's model status table
+        run: |
+          curl -fsSL https://platform.claude.com/docs/en/about-claude/model-deprecations.md -o page.md
+          actions/lib/check-model-drift.sh page.md | tee drift.txt
+
+      # One open issue at a time: a later run rewrites its text instead of
+      # opening another.
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -s drift.txt ]; then
+            echo 'actions/lib/resolve-model.sh is up to date.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "The monthly model drift check found model IDs in \`actions/lib/resolve-model.sh\` that are out of date with [Anthropic's model status table](https://platform.claude.com/docs/en/about-claude/model-deprecations):"
+            echo
+            cat drift.txt
+            echo
+            echo "To fix it, point each affected tier at the newest active model of its family in \`actions/lib/resolve-model.sh\`, and update \`actions/lib/resolve-model.test.sh\` to match. Use a \`fix:\` PR title. Repos on \`@v1\` get the change only after the Release workflow moves \`v1\`."
+            echo
+            echo "Opened by \`.github/workflows/model-drift.yml\`; the next run rewrites this text if the issue is still open."
+          } > body.md
+          cat body.md >> "$GITHUB_STEP_SUMMARY"
+          title='Model tiers are out of date'
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue edit "$existing" --repo "$GITHUB_REPOSITORY" --body-file body.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file body.md --label claude-task
+          fi

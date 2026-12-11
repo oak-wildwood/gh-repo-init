@@ -114,6 +114,18 @@ tag=v1`. It's `workflow_dispatch`-only on purpose, so a fix ships when you choos
 than the instant it merges. The workflow skips itself on any ref other than `main`, and creates the
 tag if it doesn't exist yet (for a new major version like `v2`).
 
+## Keeping the model IDs current
+
+`actions/lib/resolve-model.sh` maps the `haiku`, `sonnet` and `opus` tiers to model IDs for every
+repo's `@claude` and Nightly runs. `.github/workflows/model-drift.yml` checks those IDs on the 8th of
+each month against the model status table on Anthropic's
+[model deprecations page](https://platform.claude.com/docs/en/about-claude/model-deprecations). When
+a tier's model is deprecated or retired, or its family has a newer active model, it opens a
+`claude-task` issue titled **Model tiers are out of date** for this repo's Nightly. The fix still
+needs a release (above) before other repos get it. The same workflow re-enables this repo's
+scheduled workflows each month, since GitHub turns them off after 60 days without activity in a
+public repository.
+
 ## Fixes to the templates reach new repos only
 
 The `@v1` workflows (`claude.yml`, `claude-nightly.yml`, `flytrap.yml`) pick up a fix when you move
