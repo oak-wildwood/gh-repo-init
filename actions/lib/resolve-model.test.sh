@@ -24,13 +24,13 @@ check() {
   fi
 }
 
-check "haiku" "haiku" "claude-haiku-4-5-20251001"
+check "haiku" "haiku" "claude-haiku-5-5"
 check "opus" "opus" "claude-opus-5-5"
 check "sonnet" "sonnet" "claude-sonnet-5-5"
 check "fable" "fable" "fable"
 check "unknown tier falls back to sonnet" "garbage" "claude-sonnet-5-5"
 check "empty tier falls back to sonnet" "" "claude-sonnet-5-5"
-check "case insensitive" "HAIKU" "claude-haiku-4-5-20251001"
+check "case insensitive" "HAIKU" "claude-haiku-5-5"
 
 if [ "$fail" -ne 0 ]; then
   echo "one or more fixtures failed"
