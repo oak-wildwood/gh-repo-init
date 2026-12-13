@@ -717,8 +717,18 @@ if [ "$want_dependabot" = true ]; then
   printf '  → Dependabot opens its first PRs within a day of dependabot.yml\n'
   printf '    reaching %s. Its titles start "chore: bump", so they pass the\n' "$default_branch"
   printf '    PR title check.\n'
-  if ! ls "$root"/.github/workflows/*.yml 2>/dev/null | xargs grep -l 'pull_request:' 2>/dev/null \
-       | grep -qv -e pr-title.yml -e claude; then
+  # Any workflow that runs on pull requests, other than the title check and the
+  # Claude ones, counts as a check. Matched on basenames so a checkout path with
+  # "claude" in it can't hide everything, and on the word so `on: pull_request`
+  # and `on: [push, pull_request]` count too. In --dry-run pr-checks.yml isn't
+  # written yet, so a yes to it counts as well.
+  has_pr_check="$want_prchecks"
+  for f in "$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml; do
+    [ -e "$f" ] || continue
+    case "$(basename "$f")" in pr-title.yml|claude*.yml|claude*.yaml) continue ;; esac
+    grep -qw 'pull_request' "$f" && { has_pr_check=true; break; }
+  done
+  if [ "$has_pr_check" != true ]; then
     printf '  → nothing runs tests on pull requests yet, so a Dependabot PR that\n'
     printf '    breaks the build would still look mergeable. Add a CI workflow\n'
     printf '    (pr-checks.yml is a starting point) before merging its PRs.\n'
