@@ -386,6 +386,17 @@ elif ask_yn "Add a PR checks workflow skeleton (cancels superseded runs to save 
   want_prchecks=true
 fi
 
+head2 "Dependency updates"
+# Dependabot keeps actions (and npm packages, when there's a package.json)
+# current with weekly grouped PRs. Only worth merging those on a green check,
+# so the summary at the end says so when no PR check exists yet.
+want_dependabot=false
+if [ -e "$root/.github/dependabot.yml" ] || [ -e "$root/.github/dependabot.yaml" ]; then
+  skip "dependabot.yml exists, leaving it alone"
+elif ask_yn "Add Dependabot (weekly grouped update PRs for GitHub Actions$([ -e "$root/package.json" ] && printf ' and npm'))?" "y"; then
+  want_dependabot=true
+fi
+
 head2 "Public site deploy"
 want_deploy=false; want_vercel=false
 if [ -e "$root/.github/workflows/deploy.yml" ]; then
@@ -566,6 +577,26 @@ fi
 [ "$want_prtitle" = true ]  && place "templates/workflows/pr-title.yml" ".github/workflows/pr-title.yml"
 [ "$want_prchecks" = true ] && place "templates/workflows/pr-checks.yml" ".github/workflows/pr-checks.yml"
 [ "$want_deploy" = true ]   && place "templates/workflows/deploy.yml" ".github/workflows/deploy.yml"
+if [ "$want_dependabot" = true ]; then
+  if [ "$DRY_RUN" = true ]; then
+    ok "would create .github/dependabot.yml"
+  else
+    mkdir -p "$root/.github"
+    cp "$EXT_DIR/templates/dependabot.yml" "$root/.github/dependabot.yml"
+    # The npm block's first line is a note for this repo, not for the output.
+    [ -e "$root/package.json" ] \
+      && tail -n +2 "$EXT_DIR/templates/dependabot-npm.yml" >> "$root/.github/dependabot.yml"
+    # Actions minutes are free for public repos but metered for private ones,
+    # and every Dependabot PR runs CI. Check monthly there instead.
+    if [ "$visibility" = "private" ]; then
+      sed -i.bak 's/interval: weekly/interval: monthly/' "$root/.github/dependabot.yml"
+      rm -f "$root/.github/dependabot.yml.bak"
+      ok "created .github/dependabot.yml (monthly, since $REPO is private)"
+    else
+      ok "created .github/dependabot.yml"
+    fi
+  fi
+fi
 [ "$want_vercel" = true ]   && place "templates/vercel.json" "vercel.json"
 if [ "$want_gitignore" = true ]; then
   if [ "$DRY_RUN" = true ]; then
@@ -681,6 +712,27 @@ if [ "$want_prchecks" = true ]; then
   printf '    push lands on the same pull request, so a burst of pushes costs\n'
   printf '    one run of Actions minutes. Edit branches: if the default branch\n'
   printf '    is not called main.\n'
+fi
+if [ "$want_dependabot" = true ]; then
+  printf '  → Dependabot opens its first PRs within a day of dependabot.yml\n'
+  printf '    reaching %s. Its titles start "chore: bump", so they pass the\n' "$default_branch"
+  printf '    PR title check.\n'
+  # Any workflow that runs on pull requests, other than the title check and the
+  # Claude ones, counts as a check. Matched on basenames so a checkout path with
+  # "claude" in it can't hide everything, and on the word so `on: pull_request`
+  # and `on: [push, pull_request]` count too. In --dry-run pr-checks.yml isn't
+  # written yet, so a yes to it counts as well.
+  has_pr_check="$want_prchecks"
+  for f in "$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml; do
+    [ -e "$f" ] || continue
+    case "$(basename "$f")" in pr-title.yml|claude*.yml|claude*.yaml) continue ;; esac
+    grep -qw 'pull_request' "$f" && { has_pr_check=true; break; }
+  done
+  if [ "$has_pr_check" != true ]; then
+    printf '  → nothing runs tests on pull requests yet, so a Dependabot PR that\n'
+    printf '    breaks the build would still look mergeable. Add a CI workflow\n'
+    printf '    (pr-checks.yml is a starting point) before merging its PRs.\n'
+  fi
 fi
 if [ "$want_deploy" = true ]; then
   printf '  → enable Pages: Settings → Pages → Source: GitHub Actions. The\n'

@@ -1,0 +1,20 @@
+# Keeps dependencies current without anyone remembering to. Runs weekly
+# (gh repo-init switches private repos to monthly). Major npm versions only
+# apply when the npm block below is appended.
+# Routine updates arrive grouped, one PR per ecosystem; each major npm
+# version gets its own PR. CI checks them like any other PR.
+#
+# The "chore" prefix gives Dependabot's titles ("chore: bump ...") the type the
+# PR title check wants. A long one, such as a scoped package's major bump, can
+# still go past the check's 66 characters and need retitling by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      actions:
+        patterns: ["*"]

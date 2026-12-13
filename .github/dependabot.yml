@@ -1,0 +1,17 @@
+# Keeps the actions this repo calls current. "/actions/*" matters most: the
+# composite actions there are what every repo on @v1 runs, including
+# anthropics/claude-code-action. A merged bump reaches those repos only when
+# the Release workflow moves v1.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /actions/*
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      actions:
+        patterns: ["*"]

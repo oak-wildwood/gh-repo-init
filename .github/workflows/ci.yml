@@ -1,0 +1,43 @@
+name: CI
+
+# Runs on every pull request, Dependabot's included: the shell fixtures in
+# actions/lib and a syntax check of the extension.
+on:
+  pull_request:
+    paths-ignore:
+      - 'README.md'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+
+permissions:
+  contents: read
+
+# A newer push to the same PR cancels the run still going, so a burst of
+# pushes costs one run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Shell fixtures
+        run: |
+          # default-branch-pushes.test.sh makes throwaway repos, and some of its
+          # git commands need an identity the runner doesn't have.
+          git config --global user.name ci
+          git config --global user.email ci@example.com
+          status=0
+          for t in actions/lib/*.test.sh; do
+            echo "::group::$t"
+            sh "$t" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+      - name: Extension syntax
+        run: bash -n gh-repo-init
