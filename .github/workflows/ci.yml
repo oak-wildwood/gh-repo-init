@@ -17,6 +17,10 @@ jobs:
       - uses: actions/checkout@v5
       - name: Shell fixtures
         run: |
+          # default-branch-pushes.test.sh makes throwaway repos, and some of its
+          # git commands need an identity the runner doesn't have.
+          git config --global user.name ci
+          git config --global user.email ci@example.com
           status=0
           for t in actions/lib/*.test.sh; do
             echo "::group::$t"
