@@ -4,15 +4,26 @@ name: CI
 # actions/lib and a syntax check of the extension.
 on:
   pull_request:
+    paths-ignore:
+      - 'README.md'
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
 
 permissions:
   contents: read
 
+# A newer push to the same PR cancels the run still going, so a burst of
+# pushes costs one run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - name: Shell fixtures
