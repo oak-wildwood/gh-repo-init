@@ -386,6 +386,17 @@ elif ask_yn "Add a PR checks workflow skeleton (cancels superseded runs to save 
   want_prchecks=true
 fi
 
+head2 "Dependency updates"
+# Dependabot keeps actions (and npm packages, when there's a package.json)
+# current with weekly grouped PRs. Only worth merging those on a green check,
+# so the summary at the end says so when no PR check exists yet.
+want_dependabot=false
+if [ -e "$root/.github/dependabot.yml" ] || [ -e "$root/.github/dependabot.yaml" ]; then
+  skip "dependabot.yml exists, leaving it alone"
+elif ask_yn "Add Dependabot (weekly grouped update PRs for GitHub Actions$([ -e "$root/package.json" ] && printf ' and npm'))?" "y"; then
+  want_dependabot=true
+fi
+
 head2 "Public site deploy"
 want_deploy=false; want_vercel=false
 if [ -e "$root/.github/workflows/deploy.yml" ]; then
@@ -566,6 +577,18 @@ fi
 [ "$want_prtitle" = true ]  && place "templates/workflows/pr-title.yml" ".github/workflows/pr-title.yml"
 [ "$want_prchecks" = true ] && place "templates/workflows/pr-checks.yml" ".github/workflows/pr-checks.yml"
 [ "$want_deploy" = true ]   && place "templates/workflows/deploy.yml" ".github/workflows/deploy.yml"
+if [ "$want_dependabot" = true ]; then
+  if [ "$DRY_RUN" = true ]; then
+    ok "would create .github/dependabot.yml"
+  else
+    mkdir -p "$root/.github"
+    cp "$EXT_DIR/templates/dependabot.yml" "$root/.github/dependabot.yml"
+    # The npm block's first line is a note for this repo, not for the output.
+    [ -e "$root/package.json" ] \
+      && tail -n +2 "$EXT_DIR/templates/dependabot-npm.yml" >> "$root/.github/dependabot.yml"
+    ok "created .github/dependabot.yml"
+  fi
+fi
 [ "$want_vercel" = true ]   && place "templates/vercel.json" "vercel.json"
 if [ "$want_gitignore" = true ]; then
   if [ "$DRY_RUN" = true ]; then
@@ -681,6 +704,17 @@ if [ "$want_prchecks" = true ]; then
   printf '    push lands on the same pull request, so a burst of pushes costs\n'
   printf '    one run of Actions minutes. Edit branches: if the default branch\n'
   printf '    is not called main.\n'
+fi
+if [ "$want_dependabot" = true ]; then
+  printf '  → Dependabot opens its first PRs within a day of dependabot.yml\n'
+  printf '    reaching %s. Its titles start "chore: bump", so they pass the\n' "$default_branch"
+  printf '    PR title check.\n'
+  if ! ls "$root"/.github/workflows/*.yml 2>/dev/null | xargs grep -l 'pull_request:' 2>/dev/null \
+       | grep -qv -e pr-title.yml -e claude; then
+    printf '  → nothing runs tests on pull requests yet, so a Dependabot PR that\n'
+    printf '    breaks the build would still look mergeable. Add a CI workflow\n'
+    printf '    (pr-checks.yml is a starting point) before merging its PRs.\n'
+  fi
 fi
 if [ "$want_deploy" = true ]; then
   printf '  → enable Pages: Settings → Pages → Source: GitHub Actions. The\n'

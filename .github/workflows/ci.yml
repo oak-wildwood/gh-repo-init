@@ -1,0 +1,28 @@
+name: CI
+
+# Runs on every pull request, Dependabot's included: the shell fixtures in
+# actions/lib and a syntax check of the extension.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Shell fixtures
+        run: |
+          status=0
+          for t in actions/lib/*.test.sh; do
+            echo "::group::$t"
+            sh "$t" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+      - name: Extension syntax
+        run: bash -n gh-repo-init
