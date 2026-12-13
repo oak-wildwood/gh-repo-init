@@ -108,7 +108,7 @@ check nobody was running.
 
 **Dependabot.** On by default. Adds `.github/dependabot.yml` for weekly update PRs: one grouped PR
 for GitHub Actions, and, when there's a `package.json`, one grouped PR for npm minor and patch
-updates plus one per major version. Titles start `chore: bump`, so they pass the title check. A
+updates plus one per major version. Private repos get a monthly schedule instead, since their Actions minutes are metered and each Dependabot PR runs CI. Titles start `chore: bump`, so they pass the title check. A
 Dependabot PR is only as safe to merge as the checks it runs, so when nothing runs tests on pull
 requests yet, the summary says so and points at the PR checks skeleton.
 

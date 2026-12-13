@@ -586,7 +586,15 @@ if [ "$want_dependabot" = true ]; then
     # The npm block's first line is a note for this repo, not for the output.
     [ -e "$root/package.json" ] \
       && tail -n +2 "$EXT_DIR/templates/dependabot-npm.yml" >> "$root/.github/dependabot.yml"
-    ok "created .github/dependabot.yml"
+    # Actions minutes are free for public repos but metered for private ones,
+    # and every Dependabot PR runs CI. Check monthly there instead.
+    if [ "$visibility" = "private" ]; then
+      sed -i.bak 's/interval: weekly/interval: monthly/' "$root/.github/dependabot.yml"
+      rm -f "$root/.github/dependabot.yml.bak"
+      ok "created .github/dependabot.yml (monthly, since $REPO is private)"
+    else
+      ok "created .github/dependabot.yml"
+    fi
   fi
 fi
 [ "$want_vercel" = true ]   && place "templates/vercel.json" "vercel.json"
