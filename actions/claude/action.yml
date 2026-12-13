@@ -57,7 +57,7 @@ runs:
 
     - name: Upload the Run Report artifact
       if: always() && steps.claude.outputs.execution_file != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: run-report-${{ github.event.issue.number || github.event.pull_request.number }}-${{ github.run_id }}
         path: ${{ steps.claude.outputs.execution_file }}
